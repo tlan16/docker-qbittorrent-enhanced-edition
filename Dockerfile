@@ -1,31 +1,28 @@
-FROM alpine as download
+FROM alpine AS download
 
 ARG TARGETARCH
-ENV TARGETVARIANT=${TARGETVARIANT}
 
 WORKDIR /download
 RUN apk add --no-cache unzip wget bash curl
 COPY ./scripts/download.sh /download/download.sh
 
-RUN bash /download/download.sh
-RUN ls -alh /download
+RUN bash /download/download.sh && \
+    unzip -q /download/qbtenh.zip -d /download/output && \
+    rm /download/qbtenh.zip
+
+FROM alpine AS vuetorrent
+
+WORKDIR /download
+RUN apk add --no-cache unzip wget curl
+COPY ./download-vuetorrent.sh /download/download-vuetorrent.sh
+
+RUN sh /download/download-vuetorrent.sh && \
+    unzip -q /download/vuetorrent.zip && \
+    rm /download/vuetorrent.zip /download/download-vuetorrent.sh
 
 FROM linuxserver/qbittorrent:latest
 
-ARG TARGETVARIANT
-
-COPY --from=download /download/qbtenh.zip /tmp/qbtenh.zip
-RUN apk add --no-cache unzip && \
-    cd /tmp && \
-    unzip ./qbtenh.zip && \
-    mv ./qbittorrent-nox /usr/bin && \
-    chmod +x /usr/bin/qbittorrent-nox && \
-    rm -rf ./* && \
-    apk del --purge unzip
-
-ADD ./download-vuetorrent.sh download-vuetorrent.sh
-RUN sh ./download-vuetorrent.sh && \
-    unzip vuetorrent.zip && \
-    rm -f vuetorrent.zip download-vuetorrent.sh
+COPY --chmod=755 --from=download /download/output/qbittorrent-nox /usr/bin/qbittorrent-nox
+COPY --from=vuetorrent /download/vuetorrent /vuetorrent
 
 HEALTHCHECK CMD curl -f --head http://localhost:8080
